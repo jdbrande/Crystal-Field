@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>11x17 Ohuhu 14 Unique Shape Layers</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#e9e3d5;color:#161616;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+canvas{display:block;width:100vw;height:100vh;background:#e9e3d5}
+.panel{position:fixed;top:16px;left:16px;width:445px;max-width:calc(100vw - 32px);background:rgba(255,255,255,.94);border:1px solid #d8d0bf;border-radius:16px;padding:14px;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.title{font-weight:850;font-size:15px;margin-bottom:4px}
+.hint{font-size:12px;line-height:1.35;color:#666;margin-bottom:10px}
+.row{display:grid;grid-template-columns:160px 1fr 54px;gap:8px;align-items:center;margin:8px 0;font-size:12px}
+input[type=range]{width:100%}
+button{border:1px solid #161616;background:#161616;color:#fff;border-radius:999px;padding:8px 11px;font-weight:750;cursor:pointer;margin-right:6px;margin-top:8px}
+button.secondary{background:transparent;color:#161616}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="panel">
+  <div class="title">11x17 Ohuhu 14 Unique Shape Layers</div>
+  <div class="hint">14 unique shape layers. Each color owns one shape. Large grain regions stay coherent, while boundary and accent shapes break up the seams.</div>
+
+  <div class="row"><label>Grain regions</label><input id="grainCount" type="range" min="10" max="46" value="24" step="1"><span id="grainCountVal"></span></div>
+  <div class="row"><label>Tile size mm</label><input id="tileMM" type="range" min="8" max="20" value="11" step="0.5"><span id="tileMMVal"></span></div>
+  <div class="row"><label>Brush nib mm</label><input id="brushMM" type="range" min="1.8" max="5.2" value="3.0" step="0.1"><span id="brushMMVal"></span></div>
+  <div class="row"><label>Fill tightness</label><input id="tightness" type="range" min="0.30" max="1.10" value="0.48" step="0.05"><span id="tightnessVal"></span></div>
+  <div class="row"><label>Boundary thickness</label><input id="boundaryWidth" type="range" min="1" max="5" value="2" step="1"><span id="boundaryWidthVal"></span></div>
+  <div class="row"><label>Boundary density</label><input id="boundaryDensity" type="range" min="0" max="1" value="0.78" step="0.05"><span id="boundaryDensityVal"></span></div>
+  <div class="row"><label>Accent density</label><input id="accentDensity" type="range" min="0" max="1" value="0.22" step="0.02"><span id="accentDensityVal"></span></div>
+  <div class="row"><label>Shape variety</label><input id="shapeVariety" type="range" min="0" max="1" value="0.65" step="0.05"><span id="shapeVarietyVal"></span></div>
+  <div class="row"><label>Page margin mm</label><input id="marginMM" type="range" min="5" max="25" value="9" step="1"><span id="marginMMVal"></span></div>
+  <div class="row"><label>Growth</label><input id="growth" type="range" min="16" max="90" value="55" step="1"><span id="growthVal"></span></div>
+  <div class="row"><label>Organic warp</label><input id="disorder" type="range" min="0" max="1" value="0.22" step="0.01"><span id="disorderVal"></span></div>
+
+  <button id="reset">Reset</button>
+  <button id="quench" class="secondary">Quench</button>
+  <button id="export">Export SVG</button>
+</div>
+
+<script>
+(() => {
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+
+const ids=['grainCount','tileMM','brushMM','tightness','boundaryWidth','boundaryDensity','accentDensity','shapeVariety','marginMM','growth','disorder','reset','quench','export'];
+const vals=['grainCountVal','tileMMVal','brushMMVal','tightnessVal','boundaryWidthVal','boundaryDensityVal','accentDensityVal','shapeVarietyVal','marginMMVal','growthVal','disorderVal'];
+const ui={};
+for(const id of ids) ui[id]=document.getElementById(id);
+for(const id of vals) ui[id]=document.getElementById(id);
+
+const PAGE={w:279.4,h:431.8};
+const BASE={paper:'#f7f4ec',ink:'#161616'};
+
+const LAYER_STYLES=[
+ {key:'01_square_yellow',name:'Yellow Square',color:'#f2de45',shape:'square',role:'major'},
+ {key:'02_diamond_gold',name:'Gold Diamond',color:'#d8a018',shape:'diamond',role:'major'},
+ {key:'03_pentagon_peach',name:'Peach Pentagon',color:'#f2b984',shape:'pentagon',role:'major'},
+ {key:'04_capsule_orange',name:'Orange Capsule',color:'#d97a1f',shape:'capsule',role:'major'},
+ {key:'05_sliver_pink',name:'Pink Sliver',color:'#ff86c9',shape:'sliver',role:'boundary'},
+ {key:'06_chevron_rose',name:'Rose Chevron',color:'#f56ea8',shape:'chevron',role:'boundary'},
+ {key:'07_shard_red',name:'Red Shard',color:'#db5b58',shape:'shard',role:'boundary'},
+ {key:'08_triangle_coral',name:'Coral Triangle',color:'#ff8f7b',shape:'triangle',role:'accent'},
+ {key:'09_hex_mint',name:'Mint Hexagon',color:'#cfe0c7',shape:'hexagon',role:'minor'},
+ {key:'10_oct_lavender',name:'Lavender Octagon',color:'#bfa8ef',shape:'octagon',role:'minor'},
+ {key:'11_circle_teal',name:'Teal Circle',color:'#66d5df',shape:'circle',role:'minor'},
+ {key:'12_oval_blue',name:'Blue Oval',color:'#7ec9f3',shape:'oval',role:'minor'},
+ {key:'13_star_violet',name:'Violet Star',color:'#9c79d8',shape:'star',role:'accent'},
+ {key:'14_plus_lime',name:'Lime Plus',color:'#b7d757',shape:'plus',role:'accent'}
+];
+
+const STYLE_MAP=Object.fromEntries(LAYER_STYLES.map(s=>[s.key,s]));
+const MAJOR=LAYER_STYLES.filter(s=>s.role==='major').map(s=>s.key);
+const BOUNDARY=LAYER_STYLES.filter(s=>s.role==='boundary').map(s=>s.key);
+const MINOR=LAYER_STYLES.filter(s=>s.role==='minor').map(s=>s.key);
+const ACCENT=LAYER_STYLES.filter(s=>s.role==='accent').map(s=>s.key);
+
+let W=0,H=0,DPR=1,scale=1,ox=0,oy=0;
+let field=null,cols=0,rows=0,grains=[],cells=[];
+let seed=1,dirty=true,quenchKick=0;
+
+function rng(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+function rand(a,b){return a+rng()*(b-a)}
+function pick(a){return a[Math.floor(rng()*a.length)]}
+function brush(){return Number(ui.brushMM.value)}
+function tile(){return Number(ui.tileMM.value)}
+function tight(){return Number(ui.tightness.value)}
+
+function labels(){
+ ui.grainCountVal.textContent=ui.grainCount.value;
+ ui.tileMMVal.textContent=Number(ui.tileMM.value).toFixed(1);
+ ui.brushMMVal.textContent=Number(ui.brushMM.value).toFixed(1);
+ ui.tightnessVal.textContent=Number(ui.tightness.value).toFixed(2);
+ ui.boundaryWidthVal.textContent=ui.boundaryWidth.value;
+ ui.boundaryDensityVal.textContent=Number(ui.boundaryDensity.value).toFixed(2);
+ ui.accentDensityVal.textContent=Number(ui.accentDensity.value).toFixed(2);
+ ui.shapeVarietyVal.textContent=Number(ui.shapeVariety.value).toFixed(2);
+ ui.marginMMVal.textContent=ui.marginMM.value;
+ ui.growthVal.textContent=ui.growth.value;
+ ui.disorderVal.textContent=Number(ui.disorder.value).toFixed(2);
+}
+
+function resize(){
+ DPR=Math.min(2,window.devicePixelRatio||1);
+ W=innerWidth|0;
+ H=innerHeight|0;
+ canvas.width=(W*DPR)|0;
+ canvas.height=(H*DPR)|0;
+ const pad=24;
+ scale=Math.min((W-pad*2)/PAGE.w,(H-pad*2)/PAGE.h);
+ ox=(W-PAGE.w*scale)/2;
+ oy=(H-PAGE.h*scale)/2;
+ dirty=true;
+}
+
+function screen(){ctx.setTransform(DPR,0,0,DPR,0,0)}
+function page(){ctx.setTransform(DPR*scale,0,0,DPR*scale,DPR*ox,DPR*oy)}
+function makeField(){const m=Number(ui.marginMM.value);return{x:m,y:m,w:PAGE.w-m*2,h:PAGE.h-m*2}}
+
+function generateGrains(){
+ const n=Number(ui.grainCount.value);
+ grains=[];
+ for(let i=0;i<n;i++){
+   const rank=rng(),major=rng()<.72;
+   grains.push({
+     x:rand(0,cols-1),y:rand(0,rows-1),
+     angle:Math.round(rand(0,4))*Math.PI/8+rand(-.06,.06),
+     aspect:rand(.65,1.65),rank,
+     strength:rand(.75,1.85),
+     styleKey:major?pick(MAJOR):pick(MINOR)
+   });
+ }
+ grains.push({x:cols*.16,y:rows*.2,angle:.02,aspect:1.45,rank:.1,strength:2.5,styleKey:'01_square_yellow'});
+ grains.push({x:cols*.64,y:rows*.35,angle:0,aspect:1.75,rank:.12,strength:2.3,styleKey:'01_square_yellow'});
+ grains.push({x:cols*.36,y:rows*.72,angle:Math.PI/4,aspect:1.3,rank:.08,strength:2.1,styleKey:'02_diamond_gold'});
+}
+
+function grainMetric(g,c,r,growth){
+ const dx=c-g.x,dy=r-g.y,ca=Math.cos(g.angle),sa=Math.sin(g.angle);
+ const rx=dx*ca+dy*sa,ry=-dx*sa+dy*ca;
+ return (Math.abs(rx)/g.aspect+Math.abs(ry)*g.aspect)/g.strength
+        - growth*.018
+        + Math.sin((rx+g.rank*30)*.21)*.40
+        + Math.cos((ry-g.rank*20)*.17)*.28;
+}
+
+function generate(){
+ labels();
+ field=makeField();
+ const s=tile();
+ cols=Math.floor(field.w/s);
+ rows=Math.floor(field.h/s);
+ field.w=cols*s;
+ field.h=rows*s;
+ field.x=(PAGE.w-field.w)/2;
+ field.y=(PAGE.h-field.h)/2;
+
+ generateGrains();
+
+ const growth=Number(ui.growth.value)+quenchKick*18;
+ const bw=Number(ui.boundaryWidth.value);
+ const warp=Number(ui.disorder.value);
+ const owner=new Array(cols*rows),second=new Array(cols*rows);
+
+ for(let r=0;r<rows;r++){
+   for(let c=0;c<cols;c++){
+     let best=1e9,next=1e9,bestId=0;
+     for(let i=0;i<grains.length;i++){
+       const d=grainMetric(grains[i],c,r,growth)+Math.sin(c*.19+r*.14+i*.71)*warp*1.5;
+       if(d<best){next=best;best=d;bestId=i}
+       else if(d<next)next=d;
+     }
+     owner[r*cols+c]=bestId;
+     second[r*cols+c]=next-best;
+   }
+ }
+
+ cells=[];
+ const tests=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+ const bd=Number(ui.boundaryDensity.value);
+ const ad=Number(ui.accentDensity.value);
+ const sv=Number(ui.shapeVariety.value);
+
+ for(let r=0;r<rows;r++){
+   for(let c=0;c<cols;c++){
+     const id=owner[r*cols+c],g=grains[id];
+     let diff=0;
+     for(const t of tests){
+       const nc=c+t[0],nr=r+t[1];
+       if(nc<0||nr<0||nc>=cols||nr>=rows)continue;
+       if(owner[nr*cols+nc]!==id)diff++;
+     }
+     const boundary=diff>=bw||second[r*cols+c]<bw*.38;
+     let styleKey=g.styleKey;
+     if(boundary&&rng()<bd)styleKey=pick(BOUNDARY);
+     else if(!boundary&&rng()<ad)styleKey=pick(ACCENT);
+     else if(!boundary&&rng()<sv*.18)styleKey=pick(MINOR);
+
+     cells.push({c,r,owner:id,boundary,angle:g.angle,jitter:rand(-1,1),styleKey});
+   }
+ }
+
+ dirty=false;
+}
+
+function centroid(poly){
+ let x=0,y=0;
+ for(const p of poly){x+=p.x;y+=p.y}
+ return{x:x/poly.length,y:y/poly.length}
+}
+
+function regularPoly(cx,cy,r,n,a=0){
+ const pts=[];
+ for(let i=0;i<n;i++){
+   const t=a+Math.PI*2*i/n;
+   pts.push({x:cx+Math.cos(t)*r,y:cy+Math.sin(t)*r});
+ }
+ return pts;
+}
+
+function ellipsePoly(cx,cy,rx,ry,n,a=0){
+ const pts=[],ca=Math.cos(a),sa=Math.sin(a);
+ for(let i=0;i<n;i++){
+   const t=Math.PI*2*i/n,x=Math.cos(t)*rx,y=Math.sin(t)*ry;
+   pts.push({x:cx+x*ca-y*sa,y:cy+x*sa+y*ca});
+ }
+ return pts;
+}
+
+function squarePoly(cx,cy,h,a){
+ const ca=Math.cos(a),sa=Math.sin(a);
+ return[[-h,-h],[h,-h],[h,h],[-h,h]].map(p=>({x:cx+p[0]*ca-p[1]*sa,y:cy+p[0]*sa+p[1]*ca}));
+}
+
+function diamondPoly(cx,cy,r,a){
+ const ca=Math.cos(a),sa=Math.sin(a),pts=[[0,-r],[r*.55,0],[0,r],[-r*.55,0]];
+ return pts.map(p=>({x:cx+p[0]*ca-p[1]*sa,y:cy+p[0]*sa+p[1]*ca}));
+}
+
+function sliverPoly(cx,cy,r,a){
+ const ca=Math.cos(a),sa=Math.sin(a),pts=[[0,-r],[r*.36,-r*.15],[0,r],[-r*.36,r*.15]];
+ return pts.map(p=>({x:cx+p[0]*ca-p[1]*sa,y:cy+p[0]*sa+p[1]*ca}));
+}
+
+function capsulePoly(cx,cy,r,a){
+ const pts=[],rx=r*.95,ry=r*.42;
+ for(let i=0;i<=8;i++){const t=-Math.PI/2+Math.PI*i/8;pts.push([rx/2+Math.cos(t)*ry,Math.sin(t)*ry])}
+ for(let i=0;i<=8;i++){const t=Math.PI/2+Math.PI*i/8;pts.push([-rx/2+Math.cos(t)*ry,Math.sin(t)*ry])}
+ const ca=Math.cos(a),sa=Math.sin(a);
+ return pts.map(p=>({x:cx+p[0]*ca-p[1]*sa,y:cy+p[0]*sa+p[1]*ca}));
+}
+
+function starPoly(cx,cy,r,points,a){
+ const pts=[];
+ for(let i=0;i<points*2;i++){
+   const rr=i%2?r*.48:r;
+   const t=a+Math.PI*i/points;
+   pts.push({x:cx+Math.cos(t)*rr,y:cy+Math.sin(t)*rr});
+ }
+ return pts;
+}
+
+function plusPoly(cx,cy,r,a){
+ const w=r*.34;
+ const pts=[[-w,-r],[w,-r],[w,-w],[r,-w],[r,w],[w,w],[w,r],[-w,r],[-w,w],[-r,w],[-r,-w],[-w,-w]];
+ const ca=Math.cos(a),sa=Math.sin(a);
+ return pts.map(p=>({x:cx+p[0]*ca-p[1]*sa,y:cy+p[0]*sa+p[1]*ca}));
+}
+
+function chevronPoly(cx,cy,r,a){
+ const pts=[[-r,-r*.42],[-r*.2,0],[-r,r*.42],[-r*.48,r*.42],[r*.28,0],[-r*.48,-r*.42]];
+ const ca=Math.cos(a),sa=Math.sin(a);
+ return pts.map(p=>({x:cx+p[0]*ca-p[1]*sa,y:cy+p[0]*sa+p[1]*ca}));
+}
+
+function shardPoly(cx,cy,r,a){
+ const pts=[[-r*.35,-r],[r*.52,-r*.38],[r*.18,r],[-r*.62,r*.22]];
+ const ca=Math.cos(a),sa=Math.sin(a);
+ return pts.map(p=>({x:cx+p[0]*ca-p[1]*sa,y:cy+p[0]*sa+p[1]*ca}));
+}
+
+function squareSpiral(cx,cy,h,a){
+ const pts=[],step=Math.max(.32,brush()*tight()*.42);
+ function rot(x,y){const ca=Math.cos(a),sa=Math.sin(a);return{x:cx+x*ca-y*sa,y:cy+x*sa+y*ca}}
+ let L=-h,R=h,T=-h,B=h;
+ if(h<=step*.55)return[];
+ pts.push(rot(L,T));
+ while(R-L>step*.55&&B-T>step*.55){
+   pts.push(rot(R,T),rot(R,B),rot(L,B));
+   L+=step;T+=step;R-=step;B-=step;
+   if(R-L<=step*.22||B-T<=step*.22)break;
+   pts.push(rot(L,B),rot(L,T));
+ }
+ return pts;
+}
+
+function polygonSpiral(poly){
+ const pts=[],c=centroid(poly);
+ let maxR=0;
+ for(const p of poly)maxR=Math.max(maxR,Math.hypot(p.x-c.x,p.y-c.y));
+ const step=Math.max(.32,brush()*tight()*.48);
+ const rings=Math.max(4,Math.min(26,Math.floor(maxR/step)+4));
+ for(let i=0;i<rings;i++){
+   const t=i/Math.max(1,rings-1),k=1-t*.92;
+   const ring=poly.map(p=>({x:c.x+(p.x-c.x)*k,y:c.y+(p.y-c.y)*k}));
+   if(i===0)pts.push(ring[0]);
+   for(let j=1;j<ring.length;j++)pts.push(ring[j]);
+   if(i<rings-1){
+     const nt=(i+1)/Math.max(1,rings-1),nk=1-nt*.92;
+     pts.push({x:c.x+(poly[0].x-c.x)*nk,y:c.y+(poly[0].y-c.y)*nk});
+   }
+ }
+ return pts;
+}
+
+function circleSpiral(poly){
+ const c=centroid(poly);
+ let rMax=0;
+ for(const p of poly)rMax=Math.max(rMax,Math.hypot(p.x-c.x,p.y-c.y));
+ const step=Math.max(.32,brush()*tight()*.55);
+ const loops=Math.max(6,Math.min(24,Math.floor(rMax/step)+5));
+ const total=loops*56,pts=[];
+ for(let i=0;i<total;i++){
+   const t=i/(total-1),a=t*Math.PI*2*loops,r=rMax*(1-t)*.97;
+   pts.push({x:c.x+Math.cos(a)*r,y:c.y+Math.sin(a)*r});
+ }
+ return pts;
+}
+
+function buildGeom(cx,cy,style,angle,jitter,scaleR=1){
+ const s=tile(),r=Math.max(2,s/2-brush()*.48)*scaleR;
+ let poly,spiral,squareLike=style.shape==='square';
+ const a=angle+jitter*.12;
+
+ switch(style.shape){
+   case 'square': poly=squarePoly(cx,cy,r,a); spiral=squareSpiral(cx,cy,r,a); break;
+   case 'diamond': poly=diamondPoly(cx,cy,r,a*.25); spiral=polygonSpiral(poly); break;
+   case 'pentagon': poly=regularPoly(cx,cy,r,5,-Math.PI/2+a*.2); spiral=polygonSpiral(poly); break;
+   case 'capsule': poly=capsulePoly(cx,cy,r,a); spiral=polygonSpiral(poly); break;
+   case 'sliver': poly=sliverPoly(cx,cy,r,Math.PI/2+a*.35); spiral=polygonSpiral(poly); break;
+   case 'chevron': poly=chevronPoly(cx,cy,r,a); spiral=polygonSpiral(poly); break;
+   case 'shard': poly=shardPoly(cx,cy,r,a); spiral=polygonSpiral(poly); break;
+   case 'triangle': poly=regularPoly(cx,cy,r,3,-Math.PI/2+a*.2); spiral=polygonSpiral(poly); break;
+   case 'hexagon': poly=regularPoly(cx,cy,r,6,Math.PI/6+a*.15); spiral=polygonSpiral(poly); break;
+   case 'octagon': poly=regularPoly(cx,cy,r,8,Math.PI/8+a*.15); spiral=polygonSpiral(poly); break;
+   case 'oval': poly=ellipsePoly(cx,cy,r*.95,r*.58,34,a); spiral=circleSpiral(poly); break;
+   case 'star': poly=starPoly(cx,cy,r,5,-Math.PI/2+a*.2); spiral=polygonSpiral(poly); break;
+   case 'plus': poly=plusPoly(cx,cy,r,a*.2); spiral=polygonSpiral(poly); break;
+   default: poly=regularPoly(cx,cy,r,44,0); spiral=circleSpiral(poly);
+ }
+ return{poly,spiral,color:style.color,layer:style.key,squareLike,style};
+}
+
+function geom(cell){
+ const s=tile(),x=field.x+cell.c*s,y=field.y+cell.r*s;
+ return buildGeom(x+s/2,y+s/2,STYLE_MAP[cell.styleKey],cell.angle,cell.jitter);
+}
+
+function fillPoly(points,color){
+ if(!points.length)return;
+ ctx.fillStyle=color;
+ ctx.beginPath();
+ ctx.moveTo(points[0].x,points[0].y);
+ for(let i=1;i<points.length;i++)ctx.lineTo(points[i].x,points[i].y);
+ ctx.closePath();
+ ctx.fill();
+}
+
+function strokePath(points,color,w,sq){
+ if(!points.length)return;
+ ctx.strokeStyle=color;
+ ctx.lineWidth=w;
+ ctx.lineCap=sq?'butt':'round';
+ ctx.lineJoin=sq?'miter':'round';
+ ctx.beginPath();
+ ctx.moveTo(points[0].x,points[0].y);
+ for(let i=1;i<points.length;i++)ctx.lineTo(points[i].x,points[i].y);
+ ctx.stroke();
+}
+
+function outline(points){
+ if(!points.length)return;
+ ctx.strokeStyle=BASE.ink;
+ ctx.lineWidth=.24;
+ ctx.lineJoin='round';
+ ctx.lineCap='round';
+ ctx.beginPath();
+ ctx.moveTo(points[0].x,points[0].y);
+ for(let i=1;i<points.length;i++)ctx.lineTo(points[i].x,points[i].y);
+ ctx.closePath();
+ ctx.stroke();
+}
+
+function svgPath(points){
+ if(!points.length)return'';
+ let d=`M ${points[0].x.toFixed(3)} ${points[0].y.toFixed(3)}`;
+ for(let i=1;i<points.length;i++)d+=` L ${points[i].x.toFixed(3)} ${points[i].y.toFixed(3)}`;
+ return d;
+}
+
+function svgPoly(points){
+ return points.map(p=>`${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(' ');
+}
+
+function draw(){
+ if(dirty)generate();
+
+ screen();
+ ctx.clearRect(0,0,W,H);
+ ctx.fillStyle='#e9e3d5';
+ ctx.fillRect(0,0,W,H);
+
+ page();
+ ctx.fillStyle=BASE.paper;
+ ctx.fillRect(0,0,PAGE.w,PAGE.h);
+ ctx.fillStyle='#fffdf8';
+ ctx.fillRect(field.x,field.y,field.w,field.h);
+
+ ctx.save();
+ ctx.beginPath();
+ ctx.rect(field.x,field.y,field.w,field.h);
+ ctx.clip();
+
+ for(const cell of cells){
+   const g=geom(cell);
+   fillPoly(g.poly,g.color);
+   strokePath(g.spiral,g.color,brush(),g.squareLike);
+ }
+
+ for(const cell of cells)outline(geom(cell).poly);
+
+ ctx.restore();
+ screen();
+}
+
+function layerLabel(i,style){
+ const n=String(i+1).padStart(2,'0');
+ return `${n}_${style.name.replace(/\s+/g,'_')}_${style.shape}_${style.color.replace('#','')}`;
+}
+
+function exportSVG(){
+ if(dirty)generate();
+
+ const layerData={};
+ function ensure(k){if(!layerData[k])layerData[k]=[];return layerData[k]}
+
+ for(const s of LAYER_STYLES)ensure(s.key);
+ ensure('fine_black_outline');
+
+ for(const cell of cells){
+   const g=geom(cell);
+   ensure(g.style.key).push(`<polygon points="${svgPoly(g.poly)}" fill="${g.color}" stroke="none"/>`);
+   ensure(g.style.key).push(`<path d="${svgPath(g.spiral)}" fill="none" stroke="${g.color}" stroke-width="${brush().toFixed(2)}" stroke-linecap="${g.squareLike?'butt':'round'}" stroke-linejoin="${g.squareLike?'miter':'round'}"/>`);
+   ensure('fine_black_outline').push(`<polygon points="${svgPoly(g.poly)}" fill="none" stroke="black" stroke-width="0.24" stroke-linejoin="round"/>`);
+ }
+
+ const groups=[];
+ LAYER_STYLES.forEach((s,i)=>{
+   groups.push(`<g inkscape:groupmode="layer" inkscape:label="${layerLabel(i,s)}" id="layer_${String(i+1).padStart(2,'0')}_${s.key}">
+${layerData[s.key].join('\n')}
+</g>`);
+ });
+
+ groups.push(`<g inkscape:groupmode="layer" inkscape:label="15_Fine_Black_Outline" id="layer_15_fine_black_outline">
+${layerData.fine_black_outline.join('\n')}
+</g>`);
+
+ const svg=`<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="11in" height="17in" viewBox="0 0 ${PAGE.w} ${PAGE.h}">
+<rect width="100%" height="100%" fill="${BASE.paper}"/>
+${groups.join('\n')}
+</svg>`;
+
+ const blob=new Blob([svg],{type:'image/svg+xml'});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;
+ a.download='11x17_ohuhu_14_unique_shape_layers.svg';
+ document.body.appendChild(a);
+ a.click();
+ a.remove();
+ URL.revokeObjectURL(url);
+}
+
+function reset(){
+ seed=(Math.random()*1e9)>>>0;
+ quenchKick=0;
+ dirty=true;
+ generate();
+}
+
+function animate(){
+ if(quenchKick>.02){
+   quenchKick*=.965;
+   dirty=true;
+ }
+ draw();
+ requestAnimationFrame(animate);
+}
+
+window.addEventListener('resize',resize);
+ui.reset.onclick=reset;
+ui.quench.onclick=()=>{quenchKick=1;dirty=true};
+ui.export.onclick=exportSVG;
+
+for(const k of ['grainCount','tileMM','brushMM','tightness','boundaryWidth','boundaryDensity','accentDensity','shapeVariety','marginMM','growth','disorder']){
+ ui[k].addEventListener('input',()=>{dirty=true;labels()});
+}
+
+resize();
+labels();
+reset();
+animate();
+})();
+</script>
+</body>
+</html>
